@@ -28,20 +28,22 @@ func renderHUD(selected *CubeBlock, record *RecordContent, termWidth int) string
 	idPanel := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(borderColor).
+		Background(colorDarkBg).
 		Padding(0, 1).
 		Width(idWidth).
 		Render(strings.Join([]string{
-			dimStyle().Render("ID:"),
-			brightStyle(colorWhite).Render(pointerPreview(selected.Pointer)),
+			panelTitleStyle().Render("ID:"),
+			brightStyle(colorCyan).Render(pointerPreview(selected.Pointer)),
 		}, "\n"))
 
 	datePanel := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(colorCyan).
+		Background(colorDarkBg).
 		Padding(0, 1).
 		Width(dateWidth).
 		Render(strings.Join([]string{
-			dimStyle().Render("DATE:"),
+			panelTitleStyle().Render("DATE:"),
 			brightStyle(colorElecBlue).Render(formatSelectedDate(selected, record)),
 		}, "\n"))
 
@@ -54,20 +56,21 @@ func renderHUD(selected *CubeBlock, record *RecordContent, termWidth int) string
 	transcriptPanel := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(colorCyan).
+		Background(colorDarkBg).
 		Padding(0, 1).
 		Width(transcriptWidth).
 		Height(hudTranscriptBodyLines + 1).
 		AlignVertical(lipgloss.Top).
 		Render(strings.Join([]string{
-			dimStyle().Render("TRANSCRIPT"),
-			transcriptBody,
+			panelTitleStyle().Render("TRANSCRIPT"),
+			dimStyle().Render(transcriptBody),
 		}, "\n"))
 
 	return lipgloss.JoinHorizontal(lipgloss.Top, idPanel, datePanel, transcriptPanel)
 }
 
-// renderCursorIndicator places a highlighted arrow above the selected cube.
-func renderCursorIndicator(scroll *ScrollState, termWidth int) string {
+// renderCursorIndicator places a pulsing highlighted arrow above the selected cube.
+func renderCursorIndicator(scroll *ScrollState, termWidth int, frame int) string {
 	if scroll == nil || termWidth <= 0 {
 		return ""
 	}
@@ -88,7 +91,12 @@ func renderCursorIndicator(scroll *ScrollState, termWidth int) string {
 	cursorX += max(0, visible[selectedLocal].Width/2)
 	cursorX = clamp(cursorX, 0, termWidth-1)
 
-	arrow := brightStyle(colorCyan).Render("▼")
+	// Pulse between bright cyan and electric blue at ~2Hz
+	arrowColor := colorCyan
+	if (frame/30)%2 == 1 {
+		arrowColor = colorElecBlue
+	}
+	arrow := brightStyle(arrowColor).Render("▼")
 	return strings.Repeat(" ", cursorX) + arrow + strings.Repeat(" ", termWidth-cursorX-1)
 }
 
@@ -191,9 +199,3 @@ func wrapAndClip(text string, width int, maxLines int) string {
 	return strings.Join(lines, "\n")
 }
 
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}

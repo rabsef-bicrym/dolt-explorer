@@ -55,7 +55,7 @@ func TestRenderCursorIndicatorTracksSelectedBlockCenter(t *testing.T) {
 	scroll.cursorScreenPos = 1
 	scroll.offset = 0
 
-	line := stripANSI(renderCursorIndicator(&scroll, 40))
+	line := stripANSI(renderCursorIndicator(&scroll, 40, 0))
 	arrowIndex := strings.Index(line, "▼")
 	if arrowIndex != 8 {
 		t.Fatalf("arrow index = %d, want %d", arrowIndex, 8)

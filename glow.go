@@ -7,15 +7,16 @@ import (
 
 // Distance-based brightness values [0.0, 1.0].
 // Distance 0 = cursor position (selected cube).
-var glowCurve = []float64{1.0, 0.70, 0.40, 0.15, 0.05}
+// Extended to 7 steps for a longer, more visible comet tail.
+var glowCurve = []float64{1.0, 0.75, 0.50, 0.30, 0.18, 0.10, 0.08}
 
 // Index = distance from cursor. Anything beyond len(glowCurve)-1 gets ambient.
-const ambientGlow = 0.05
+const ambientGlow = 0.08
 
 const stationaryFrameThreshold = 30
 
 var (
-	approachCurve = []float64{1.0, 0.15, 0.05}
+	approachCurve = []float64{1.0, 0.25, 0.10, 0.05}
 	nearBlackGlow = lipgloss.Color("#0D0221")
 )
 

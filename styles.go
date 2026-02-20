@@ -34,7 +34,7 @@ var (
 	colorMutedPink = lipgloss.Color("#7D3C6F")
 	colorWhite     = lipgloss.Color("#FFFFFF")
 	colorGold      = lipgloss.Color("#FFD700")
-	colorGridLine  = lipgloss.Color("#2A0044")
+	colorGridLine  = lipgloss.Color("#301050")
 
 	// Title animation — cycles through these colors per character
 	titleColors = []lipgloss.Color{

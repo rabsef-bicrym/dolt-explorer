@@ -8,34 +8,41 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
+// Cube art templates. Characters are classified for rendering:
+//   structural chars (╭╮╰╯╱╲─│) get the border color
+//   '░' gets the fill color (dimmer, for cube faces)
+//   '▓' gets the border color (brighter, for top face highlight)
+//   ' ' is transparent
 var (
 	bindleCubeTemplate = []string{
-		"    ╭───╮  ",
-		"   ╱···╱│  ",
-		"  ╱···╱·│  ",
-		" ╱···╱··│  ",
-		"╰───╯···│  ",
-		" ╲···╲··╱  ",
-		"  ╲───╱    ",
+		"  ╭─────╮  ",
+		" ╱▓▓▓▓▓╱│  ",
+		"╱▓▓▓▓▓╱░│  ",
+		"│░░░░░│░│  ",
+		"│░░░░░│░│  ",
+		"│░░░░░│╱   ",
+		"╰─────╯    ",
 	}
 
 	leafCubeTemplate = []string{
-		"   ╭──╮  ",
-		"  ╱··╱│  ",
-		" ╱··╱·│  ",
-		"╰──╯··│  ",
-		" ╲──╱    ",
+		" ╭────╮  ",
+		"╱▓▓▓▓╱│  ",
+		"│░░░░│░│ ",
+		"│░░░░│╱  ",
+		"╰────╯   ",
 	}
 
 	turnCubeTemplate = []string{
-		"  ╭─╮  ",
-		" ╱·╱│  ",
-		"╰─╯·│  ",
-		" ╲─╱   ",
+		" ╭──╮  ",
+		"╱▓▓╱│  ",
+		"│░░│╱  ",
+		"╰──╯   ",
 	}
 )
 
 // renderCube colorizes tranche-specific ASCII cube art.
+// Border/structural chars get the main color, ░ gets a dimmer face fill,
+// and ▓ gets a brighter highlight for the top face.
 func renderCube(cb CubeBlock, color lipgloss.Color) string {
 	template := cubeTemplate(cb.Tranche)
 	if len(template) == 0 {
@@ -44,6 +51,7 @@ func renderCube(cb CubeBlock, color lipgloss.Color) string {
 
 	borderStyle := lipgloss.NewStyle().Foreground(color)
 	fillStyle := lipgloss.NewStyle().Foreground(darkerColor(color))
+	highlightStyle := lipgloss.NewStyle().Foreground(brighterColor(color))
 
 	lines := make([]string, len(template))
 	for i, line := range template {
@@ -51,9 +59,11 @@ func renderCube(cb CubeBlock, color lipgloss.Color) string {
 		for _, ch := range line {
 			switch ch {
 			case ' ':
-				b.WriteRune(ch)
-			case '·':
-				b.WriteString(fillStyle.Render("·"))
+				b.WriteRune(' ')
+			case '░':
+				b.WriteString(fillStyle.Render("░"))
+			case '▓':
+				b.WriteString(highlightStyle.Render("▓"))
 			default:
 				b.WriteString(borderStyle.Render(string(ch)))
 			}
@@ -147,19 +157,35 @@ func trancheBaseColor(tranche string) lipgloss.Color {
 	}
 }
 
+// darkerColor produces a muted version of the color for side/front face fill.
 func darkerColor(color lipgloss.Color) lipgloss.Color {
 	r, g, b := parseHexColor(string(color))
 	if r < 0 {
 		return colorDimmer
 	}
 
-	scale := 0.58
+	scale := 0.45
 	return lipgloss.Color(fmt.Sprintf(
 		"#%02X%02X%02X",
 		int(float64(r)*scale),
 		int(float64(g)*scale),
 		int(float64(b)*scale),
 	))
+}
+
+// brighterColor produces a lighter tint for the top face highlight.
+func brighterColor(color lipgloss.Color) lipgloss.Color {
+	r, g, b := parseHexColor(string(color))
+	if r < 0 {
+		return colorWhite
+	}
+
+	// Boost toward white by 30%
+	boost := 0.30
+	nr := r + int(float64(255-r)*boost)
+	ng := g + int(float64(255-g)*boost)
+	nb := b + int(float64(255-b)*boost)
+	return lipgloss.Color(fmt.Sprintf("#%02X%02X%02X", nr, ng, nb))
 }
 
 func parseHexColor(raw string) (int, int, int) {

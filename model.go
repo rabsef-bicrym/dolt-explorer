@@ -327,7 +327,7 @@ func (m model) View() string {
 		if hud := m.renderHUD(); hud != "" {
 			rows = append(rows, hud)
 		}
-		if indicator := renderCursorIndicator(&m.scroll, m.width); indicator != "" {
+		if indicator := renderCursorIndicator(&m.scroll, m.width, m.frame); indicator != "" {
 			rows = append(rows, indicator)
 		}
 		if strip := renderCubeStrip(&m.scroll, &m.glow, m.width, m.frame); strip != "" {

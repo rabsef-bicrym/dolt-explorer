@@ -59,25 +59,35 @@ func drawPerspectiveLine(grid [][]rune, startX int, vanishingX int) {
 			continue
 		}
 
-		marker := '│'
-		switch {
-		case startX < vanishingX:
-			marker = '╲'
-		case startX > vanishingX:
-			marker = '╱'
+		// Use thin characters for atmospheric depth lines.
+		// Lines near center get slashes for structure,
+		// outer lines get dots for subtlety.
+		distFromCenter := abs(startX - vanishingX)
+		marker := '·'
+		if distFromCenter < width/4 {
+			switch {
+			case startX < vanishingX:
+				marker = '╲'
+			case startX > vanishingX:
+				marker = '╱'
+			}
 		}
 
 		grid[y][x] = mergeGridRune(grid[y][x], marker)
 	}
 }
 
-// drawHorizontalLine renders one grid row; the baseline is solid.
+// drawHorizontalLine renders one grid row. Baseline is solid, depth lines are dashed.
 func drawHorizontalLine(row []rune, solid bool) {
+	ch := '─'
+	if !solid {
+		ch = '╌'
+	}
 	for x := range row {
-		if !solid && x%2 == 1 {
+		if !solid && x%3 == 2 {
 			continue
 		}
-		row[x] = mergeGridRune(row[x], '─')
+		row[x] = mergeGridRune(row[x], ch)
 	}
 }
 

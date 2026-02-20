@@ -10,14 +10,16 @@ func TestBrightnessAtUsesCurveAndAmbientFallback(t *testing.T) {
 	if got := BrightnessAt(0); got != 1.0 {
 		t.Fatalf("expected BrightnessAt(0)=1.0, got %0.2f", got)
 	}
-	if got := BrightnessAt(1); got != 0.70 {
-		t.Fatalf("expected BrightnessAt(1)=0.70, got %0.2f", got)
+	if got := BrightnessAt(1); got != glowCurve[1] {
+		t.Fatalf("expected BrightnessAt(1)=%0.2f, got %0.2f", glowCurve[1], got)
 	}
-	if got := BrightnessAt(4); got != 0.05 {
-		t.Fatalf("expected BrightnessAt(4)=0.05, got %0.2f", got)
+	if got := BrightnessAt(100); got != ambientGlow {
+		t.Fatalf("expected BrightnessAt(100)=%0.2f, got %0.2f", ambientGlow, got)
 	}
-	if got := BrightnessAt(100); got != 0.05 {
-		t.Fatalf("expected BrightnessAt(100)=0.05, got %0.2f", got)
+	// Last element in curve should match
+	lastIdx := len(glowCurve) - 1
+	if got := BrightnessAt(lastIdx); got != glowCurve[lastIdx] {
+		t.Fatalf("expected BrightnessAt(%d)=%0.2f, got %0.2f", lastIdx, glowCurve[lastIdx], got)
 	}
 }
 
@@ -42,16 +44,22 @@ func TestComputeGlowDirectionalAndStationaryModes(t *testing.T) {
 	selected := 10
 	frame := 20
 
-	if got := ComputeGlow(gs, selected, selected+1, frame); got != 0.70 {
-		t.Fatalf("expected wake side to use full curve at distance 1 (0.70), got %0.2f", got)
+	// Wake side (cubes ahead of cursor in scroll direction) uses full glow curve
+	wakeGlow := ComputeGlow(gs, selected, selected+1, frame)
+	if wakeGlow != glowCurve[1] {
+		t.Fatalf("expected wake side distance 1 = %0.2f, got %0.2f", glowCurve[1], wakeGlow)
 	}
 
-	if got := ComputeGlow(gs, selected, selected-1, frame); got != 0.15 {
-		t.Fatalf("expected approach side to dim quickly at distance 1 (0.15), got %0.2f", got)
+	// Approach side (cubes behind cursor) uses the steeper approach curve
+	approachGlow := ComputeGlow(gs, selected, selected-1, frame)
+	if approachGlow != approachCurve[1] {
+		t.Fatalf("expected approach side distance 1 = %0.2f, got %0.2f", approachCurve[1], approachGlow)
 	}
 
-	stationaryFrame := 41 // 41 - 10 > 30, so directional wake expires
-	if got := ComputeGlow(gs, selected, selected-1, stationaryFrame); got != 0.70 {
-		t.Fatalf("expected stationary mode to be symmetric at distance 1 (0.70), got %0.2f", got)
+	// After stationaryFrameThreshold, wake becomes symmetric (uses full curve both sides)
+	stationaryFrame := gs.lastScrollFrame + stationaryFrameThreshold + 1
+	stationaryGlow := ComputeGlow(gs, selected, selected-1, stationaryFrame)
+	if stationaryGlow != glowCurve[1] {
+		t.Fatalf("expected stationary symmetric distance 1 = %0.2f, got %0.2f", glowCurve[1], stationaryGlow)
 	}
 }

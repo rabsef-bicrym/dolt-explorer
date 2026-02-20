@@ -1,2 +1,6 @@
 dolt-explorer
 *.db
+.worktrees
+node_modules
+dist
+bun.lock

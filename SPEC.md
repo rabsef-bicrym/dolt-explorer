@@ -2,7 +2,19 @@
 
 ## Vision
 
-A synthwave memory palace. You're standing in a neon-lit space looking at your memories as glowing 3D cubes on a perspective grid. Hold right arrow and watch your memories stream past — each one flaring to life as it passes under the cursor, then fading like bioluminescent water after your hand passes through it.
+### A Synthwave Memory Stream
+
+The screen shows a row of 3D cubes sitting on a neon grid. Each cube represents a memory record — bindle, leaf, or turn. They're colored by tranche (one color per type), sized by compression level (bindles biggest, turns smallest), and ordered strictly chronological: oldest bindle on the left, newest turn on the right.
+
+### The Core Interaction — The Scroll
+
+You hold down the right arrow. The viewport stays fixed — you don't move. The cubes stream leftward through the viewport, like a conveyor belt of memories sliding past you. It feels like scrubbing along a track — same sensation as the MacBook Touch Bar, where your finger stays in one place but the content moves under it, and there's a visual response to your movement.
+
+### The Bioluminescence
+
+As the fixed cursor position passes over each cube, it flares bright — full glow, saturated neon. Then as the cube slides past and away, it doesn't snap dark. It fades gradually, leaving a luminous wake behind the cursor. The cubes trailing behind glow at decreasing intensity, creating a phosphorescent streamer — exactly like dragging your hand through bioluminescent water in Puerto Rico. The light lingers, then dims, then goes dark.
+
+The overall effect when holding right arrow: a bright point at the cursor with a comet tail of fading light sweeping across the display as memories stream past.
 
 ## Data Source
 
