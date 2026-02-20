@@ -233,7 +233,7 @@ func (m model) View() string {
 	if indicator := renderCursorIndicator(&m.scroll, m.width); indicator != "" {
 		rows = append(rows, indicator)
 	}
-	rows = append(rows, m.renderCubeStrip())
+	rows = append(rows, renderCubeStrip(&m.scroll, m.width, m.frame))
 	rows = append(rows, m.renderStatusBar())
 
 	return strings.Join(rows, "\n")
@@ -254,11 +254,6 @@ func (m model) renderHUD() string {
 	}
 
 	return renderHUD(selected, record, m.width)
-}
-
-// renderCubeStrip is reserved for the cube strip renderer pebble.
-func (m model) renderCubeStrip() string {
-	return "[cubes go here]"
 }
 
 // renderStatusBar shows keybindings and session info at the bottom.
