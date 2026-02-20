@@ -13,6 +13,13 @@ import (
 
 type tickMsg time.Time
 
+const (
+	animationFrameMs       = 16
+	arrowIntentTimeoutTick = 3
+	scrollRampTickTwo      = 10
+	scrollRampTickThree    = 30
+)
+
 type contextLoadedMsg struct {
 	ctx *ContextData
 	err error
@@ -49,10 +56,16 @@ type model struct {
 	glow   GlowState
 
 	// UI state
-	width, height int
-	ready         bool
-	err           error
-	frame         int // animation tick counter
+	width, height   int
+	ready           bool
+	err             error
+	frame           int // animation tick counter
+	lastReloadFrame int
+
+	// Scroll intent state for smooth key-repeat handling.
+	scrollIntent    int
+	lastArrowFrame  int
+	intentTickCount int
 
 	// HUD state (for later pebbles to populate)
 	selectedRecord *RecordContent
@@ -92,7 +105,7 @@ func openStoreCmd(path string) tea.Cmd {
 	}
 }
 
-// tickCmd fires a tick after the configured interval for animation and refresh.
+// tickCmd fires a tick after the configured interval.
 func tickCmd(ms int) tea.Cmd {
 	return tea.Tick(time.Duration(ms)*time.Millisecond, func(t time.Time) tea.Msg {
 		return tickMsg(t)
@@ -127,7 +140,7 @@ func (m model) Init() tea.Cmd {
 	return tea.Batch(
 		loadContextCmd(m.ctxPath),
 		openStoreCmd(m.dbPath),
-		tickCmd(m.refreshMs),
+		tickCmd(animationFrameMs),
 	)
 }
 
@@ -151,20 +164,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, tea.Quit
 		case "left":
-			if m.scroll.ScrollLeft() {
-				m.glow.scrollDirection = -1
-				m.glow.lastScrollFrame = m.frame
-				m.selectedRecord = nil
-				return m, m.refreshSelectedRecord()
-			}
+			m.setScrollIntent(-1)
 			return m, nil
 		case "right":
-			if m.scroll.ScrollRight() {
-				m.glow.scrollDirection = 1
-				m.glow.lastScrollFrame = m.frame
-				m.selectedRecord = nil
-				return m, m.refreshSelectedRecord()
-			}
+			m.setScrollIntent(1)
 			return m, nil
 		case "enter":
 			// Reserved for future detail expansion.
@@ -210,14 +213,103 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tickMsg:
 		m.frame++
-		cmds := []tea.Cmd{tickCmd(m.refreshMs)}
-		if m.watchEnabled {
+		m.expireScrollIntent()
+
+		cmds := []tea.Cmd{tickCmd(animationFrameMs)}
+		if m.applyScrollIntent() {
+			cmds = append(cmds, m.refreshSelectedRecord())
+		}
+		if m.shouldReloadContext() {
 			cmds = append(cmds, loadContextCmd(m.ctxPath))
 		}
 		return m, tea.Batch(cmds...)
 	}
 
 	return m, nil
+}
+
+// setScrollIntent stores the current scroll direction from arrow key input.
+func (m *model) setScrollIntent(intent int) {
+	if intent < -1 || intent > 1 {
+		intent = 0
+	}
+	if m.scrollIntent != intent {
+		m.intentTickCount = 0
+	}
+	m.scrollIntent = intent
+	if intent != 0 {
+		m.lastArrowFrame = m.frame
+	}
+}
+
+// expireScrollIntent clears held-arrow intent when repeats stop arriving.
+func (m *model) expireScrollIntent() {
+	if m.scrollIntent == 0 {
+		return
+	}
+	if m.frame-m.lastArrowFrame >= arrowIntentTimeoutTick {
+		m.scrollIntent = 0
+		m.intentTickCount = 0
+	}
+}
+
+// applyScrollIntent advances scrolling each animation frame while intent is active.
+func (m *model) applyScrollIntent() bool {
+	if m.scrollIntent == 0 {
+		m.intentTickCount = 0
+		return false
+	}
+
+	m.intentTickCount++
+	steps := scrollStepsForTickCount(m.intentTickCount)
+	didScroll := false
+	for i := 0; i < steps; i++ {
+		var moved bool
+		if m.scrollIntent < 0 {
+			moved = m.scroll.ScrollLeft()
+		} else {
+			moved = m.scroll.ScrollRight()
+		}
+		if !moved {
+			break
+		}
+		didScroll = true
+	}
+
+	if !didScroll {
+		return false
+	}
+
+	m.glow.scrollDirection = m.scrollIntent
+	m.glow.lastScrollFrame = m.frame
+	m.selectedRecord = nil
+	return true
+}
+
+// shouldReloadContext checks whether the configured refresh interval elapsed.
+func (m *model) shouldReloadContext() bool {
+	if !m.watchEnabled || m.refreshMs <= 0 {
+		return false
+	}
+
+	elapsedMs := (m.frame - m.lastReloadFrame) * animationFrameMs
+	if elapsedMs < m.refreshMs {
+		return false
+	}
+
+	m.lastReloadFrame = m.frame
+	return true
+}
+
+// scrollStepsForTickCount ramps scroll speed up during sustained key holds.
+func scrollStepsForTickCount(tickCount int) int {
+	if tickCount >= scrollRampTickThree {
+		return 3
+	}
+	if tickCount >= scrollRampTickTwo {
+		return 2
+	}
+	return 1
 }
 
 // --- View ---
