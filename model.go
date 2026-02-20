@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // --- Tea messages ---
@@ -46,6 +46,7 @@ type model struct {
 
 	// New scroll state
 	scroll ScrollState
+	glow   GlowState
 
 	// UI state
 	width, height int
@@ -151,12 +152,16 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case "left":
 			if m.scroll.ScrollLeft() {
+				m.glow.scrollDirection = -1
+				m.glow.lastScrollFrame = m.frame
 				m.selectedRecord = nil
 				return m, m.refreshSelectedRecord()
 			}
 			return m, nil
 		case "right":
 			if m.scroll.ScrollRight() {
+				m.glow.scrollDirection = 1
+				m.glow.lastScrollFrame = m.frame
 				m.selectedRecord = nil
 				return m, m.refreshSelectedRecord()
 			}
@@ -237,7 +242,7 @@ func (m model) View() string {
 	if indicator := renderCursorIndicator(&m.scroll, m.width); indicator != "" {
 		rows = append(rows, indicator)
 	}
-	rows = append(rows, renderCubeStrip(&m.scroll, m.width, m.frame))
+	rows = append(rows, renderCubeStrip(&m.scroll, &m.glow, m.width, m.frame))
 	rows = append(rows, m.renderStatusBar(m.width, m.ctx))
 
 	return strings.Join(rows, "\n")
