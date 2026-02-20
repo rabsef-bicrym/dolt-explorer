@@ -179,7 +179,7 @@ func (m model) View() string {
 	if hud := m.renderHUD(); hud != "" {
 		rows = append(rows, hud)
 	}
-	rows = append(rows, m.renderCubeStrip())
+	rows = append(rows, renderCubeStrip(&m.scroll, m.width, m.frame))
 	rows = append(rows, m.renderStatusBar())
 
 	return strings.Join(rows, "\n")
@@ -190,11 +190,6 @@ func (m model) View() string {
 // renderHUD is reserved for future HUD detail cards.
 func (m model) renderHUD() string {
 	return ""
-}
-
-// renderCubeStrip is reserved for the cube strip renderer pebble.
-func (m model) renderCubeStrip() string {
-	return "[cubes go here]"
 }
 
 // renderStatusBar shows keybindings and session info at the bottom.
