@@ -22,6 +22,12 @@ type storeOpenedMsg struct {
 	err   error
 }
 
+type recordFetchedMsg struct {
+	pointer string
+	record  *RecordContent
+	err     error
+}
+
 // --- Model ---
 
 // model is the Bubble Tea application state.
@@ -35,6 +41,7 @@ type model struct {
 	ctx    *ContextData
 	store  *Store
 	blocks []CubeBlock
+	dbDown bool
 
 	// New scroll state
 	scroll ScrollState
@@ -90,6 +97,28 @@ func tickCmd(ms int) tea.Cmd {
 	})
 }
 
+// fetchRecord loads one record from the DB for the selected cube.
+func fetchRecord(store *Store, pointer string) tea.Cmd {
+	return func() tea.Msg {
+		rec, err := store.QueryRecord(pointer)
+		if err != nil {
+			return recordFetchedMsg{pointer: pointer, err: err}
+		}
+
+		// Leaves and bindles display a range end from their latest child event.
+		children, err := store.QueryChildren(pointer)
+		if err == nil {
+			for _, child := range children {
+				if child.EventTsMs > rec.EventTsMs {
+					rec.EventTsMs = child.EventTsMs
+				}
+			}
+		}
+
+		return recordFetchedMsg{pointer: pointer, record: rec}
+	}
+}
+
 // --- Init ---
 
 func (m model) Init() tea.Cmd {
@@ -110,7 +139,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 		m.ready = true
 		m.scroll.Resize(msg.Width)
-		return m, nil
+		return m, m.refreshSelectedRecord()
 
 	case tea.KeyMsg:
 		switch msg.String() {
@@ -120,10 +149,16 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, tea.Quit
 		case "left":
-			m.scroll.ScrollLeft()
+			if m.scroll.ScrollLeft() {
+				m.selectedRecord = nil
+				return m, m.refreshSelectedRecord()
+			}
 			return m, nil
 		case "right":
-			m.scroll.ScrollRight()
+			if m.scroll.ScrollRight() {
+				m.selectedRecord = nil
+				return m, m.refreshSelectedRecord()
+			}
 			return m, nil
 		case "enter":
 			// Reserved for future detail expansion.
@@ -139,16 +174,32 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.blocks = buildCubeStream(msg.ctx)
 			m.scroll = NewScrollState(m.blocks, m.width)
 			m.err = nil
+			m.selectedRecord = nil
 		}
-		return m, nil
+		return m, m.refreshSelectedRecord()
 
 	case storeOpenedMsg:
 		// Non-fatal if DB is unavailable — we still show the context data
 		if msg.err != nil {
 			m.store = nil
+			m.dbDown = true
 		} else {
 			m.store = msg.store
+			m.dbDown = false
 		}
+		m.selectedRecord = nil
+		return m, m.refreshSelectedRecord()
+
+	case recordFetchedMsg:
+		selected := m.selectedBlock()
+		if selected == nil || selected.Pointer != msg.pointer {
+			return m, nil
+		}
+		if msg.err != nil {
+			m.selectedRecord = &RecordContent{Payload: "transcript unavailable"}
+			return m, nil
+		}
+		m.selectedRecord = msg.record
 		return m, nil
 
 	case tickMsg:
@@ -179,6 +230,9 @@ func (m model) View() string {
 	if hud := m.renderHUD(); hud != "" {
 		rows = append(rows, hud)
 	}
+	if indicator := renderCursorIndicator(&m.scroll, m.width); indicator != "" {
+		rows = append(rows, indicator)
+	}
 	rows = append(rows, m.renderCubeStrip())
 	rows = append(rows, m.renderStatusBar())
 
@@ -189,7 +243,17 @@ func (m model) View() string {
 
 // renderHUD is reserved for future HUD detail cards.
 func (m model) renderHUD() string {
-	return ""
+	selected := m.selectedBlock()
+	if selected == nil {
+		return ""
+	}
+
+	record := m.selectedRecord
+	if m.dbDown {
+		record = &RecordContent{Payload: "no database"}
+	}
+
+	return renderHUD(selected, record, m.width)
 }
 
 // renderCubeStrip is reserved for the cube strip renderer pebble.
@@ -208,4 +272,25 @@ func (m model) renderError() string {
 		"Error loading context:\n\n  %v\n\nExpected file at:\n  %s\n\nPress q to quit.",
 		m.err, m.ctxPath,
 	)
+}
+
+// selectedBlock returns the currently selected cube block if one exists.
+func (m model) selectedBlock() *CubeBlock {
+	if len(m.blocks) == 0 {
+		return nil
+	}
+	selectedIndex := m.scroll.SelectedIndex()
+	if selectedIndex < 0 || selectedIndex >= len(m.blocks) {
+		return nil
+	}
+	return &m.blocks[selectedIndex]
+}
+
+// refreshSelectedRecord issues a fetch command for the currently selected record.
+func (m model) refreshSelectedRecord() tea.Cmd {
+	selected := m.selectedBlock()
+	if selected == nil || m.store == nil || m.dbDown {
+		return nil
+	}
+	return fetchRecord(m.store, selected.Pointer)
 }
