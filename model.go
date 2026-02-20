@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -172,7 +173,10 @@ func (m model) View() string {
 
 	// Fatal error — no context data at all
 	if m.err != nil && m.ctx == nil {
-		return m.renderError()
+		return strings.Join([]string{
+			m.renderError(),
+			m.renderStatusBar(m.width, m.ctx),
+		}, "\n")
 	}
 
 	var rows []string
@@ -180,7 +184,7 @@ func (m model) View() string {
 		rows = append(rows, hud)
 	}
 	rows = append(rows, m.renderCubeStrip())
-	rows = append(rows, m.renderStatusBar())
+	rows = append(rows, m.renderStatusBar(m.width, m.ctx))
 
 	return strings.Join(rows, "\n")
 }
@@ -198,8 +202,91 @@ func (m model) renderCubeStrip() string {
 }
 
 // renderStatusBar shows keybindings and session info at the bottom.
-func (m model) renderStatusBar() string {
-	return "← → scroll | q quit"
+func (m model) renderStatusBar(width int, ctx *ContextData) string {
+	leftRaw := "← → scroll  enter expand  r refresh  q quit"
+
+	estimatedTokens := 0
+	availableTokens := 0
+	sessionID := "--------"
+	if ctx != nil {
+		estimatedTokens = ctx.EstimatedTokens
+		availableTokens = ctx.Budget.AvailableTokens
+		sessionID = sessionSnippet(ctx.SessionID)
+	}
+	rightRaw := fmt.Sprintf("tokens: %d/%d  session: %s", estimatedTokens, availableTokens, sessionID)
+
+	if width <= 0 {
+		width = lipgloss.Width(leftRaw) + 1 + lipgloss.Width(rightRaw)
+	}
+
+	leftWidth := lipgloss.Width(leftRaw)
+	rightWidth := lipgloss.Width(rightRaw)
+	if leftWidth+1+rightWidth > width {
+		remainingForLeft := width - rightWidth - 1
+		if remainingForLeft < 0 {
+			remainingForLeft = 0
+		}
+		leftRaw = truncateToWidth(leftRaw, remainingForLeft)
+		leftWidth = lipgloss.Width(leftRaw)
+	}
+	if leftWidth+1+rightWidth > width {
+		remainingForRight := width - leftWidth - 1
+		if remainingForRight < 0 {
+			remainingForRight = 0
+		}
+		rightRaw = truncateToWidth(rightRaw, remainingForRight)
+		rightWidth = lipgloss.Width(rightRaw)
+	}
+
+	gap := width - leftWidth - rightWidth
+	if gap < 1 {
+		gap = 1
+	}
+
+	left := dimStyle().Render(leftRaw)
+	right := dimStyle().Render(rightRaw)
+	row := left + strings.Repeat(" ", gap) + right
+
+	return lipgloss.NewStyle().
+		Width(width).
+		Background(colorDarkerBg).
+		BorderTop(true).
+		BorderStyle(lipgloss.NormalBorder()).
+		BorderForeground(colorDimmer).
+		Render(row)
+}
+
+// sessionSnippet returns a short session ID fragment for compact display.
+func sessionSnippet(sessionID string) string {
+	if sessionID == "" {
+		return "--------"
+	}
+	if len(sessionID) <= 8 {
+		return sessionID
+	}
+	return sessionID[:8]
+}
+
+// truncateToWidth clips text to fit the target width in terminal cells.
+func truncateToWidth(text string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	if lipgloss.Width(text) <= width {
+		return text
+	}
+
+	var out []rune
+	currentWidth := 0
+	for _, r := range text {
+		rw := lipgloss.Width(string(r))
+		if currentWidth+rw > width {
+			break
+		}
+		out = append(out, r)
+		currentWidth += rw
+	}
+	return string(out)
 }
 
 // renderError displays a full-screen error when context can't be loaded.
