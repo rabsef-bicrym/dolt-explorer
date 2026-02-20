@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // --- Tea messages ---
@@ -222,25 +222,35 @@ func (m model) View() string {
 		return "\n  Loading..."
 	}
 
-	// Fatal error — no context data at all
-	if m.err != nil && m.ctx == nil {
-		return strings.Join([]string{
-			m.renderError(),
-			m.renderStatusBar(m.width, m.ctx),
-		}, "\n")
-	}
-
 	var rows []string
-	if hud := m.renderHUD(); hud != "" {
-		rows = append(rows, hud)
+	// Fatal error — no context data at all.
+	if m.err != nil && m.ctx == nil {
+		rows = append(rows, m.renderError())
+	} else {
+		if hud := m.renderHUD(); hud != "" {
+			rows = append(rows, hud)
+		}
+		if indicator := renderCursorIndicator(&m.scroll, m.width); indicator != "" {
+			rows = append(rows, indicator)
+		}
+		if strip := renderCubeStrip(&m.scroll, m.width, m.frame); strip != "" {
+			rows = append(rows, strip)
+		}
 	}
-	if indicator := renderCursorIndicator(&m.scroll, m.width); indicator != "" {
-		rows = append(rows, indicator)
-	}
-	rows = append(rows, renderCubeStrip(&m.scroll, m.width, m.frame))
-	rows = append(rows, m.renderStatusBar(m.width, m.ctx))
 
-	return strings.Join(rows, "\n")
+	statusBar := m.renderStatusBar(m.width, m.ctx)
+	usedHeight := lipgloss.Height(statusBar)
+	for _, row := range rows {
+		usedHeight += lipgloss.Height(row)
+	}
+
+	gridHeight := max(0, m.height-usedHeight)
+	if grid := renderGridFloor(m.width, gridHeight); grid != "" {
+		rows = append(rows, grid)
+	}
+	rows = append(rows, statusBar)
+
+	return m.renderWithBackground(strings.Join(rows, "\n"))
 }
 
 // --- Rendering ---
@@ -375,4 +385,16 @@ func (m model) refreshSelectedRecord() tea.Cmd {
 		return nil
 	}
 	return fetchRecord(m.store, selected.Pointer)
+}
+
+// renderWithBackground applies the terminal-wide synthwave background color.
+func (m model) renderWithBackground(content string) string {
+	style := lipgloss.NewStyle().Background(colorDarkBg)
+	if m.width > 0 {
+		style = style.Width(m.width)
+	}
+	if m.height > 0 {
+		style = style.Height(m.height)
+	}
+	return style.Render(content)
 }
