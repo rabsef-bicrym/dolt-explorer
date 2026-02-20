@@ -4,13 +4,15 @@
  * and scroll direction (asymmetric wake trail).
  */
 
-import type { Mesh, MeshStandardMaterial } from "three"
+import type { Mesh, MeshPhysicalMaterial } from "three"
 
 /** Brightness curve by distance from cursor. */
-const GLOW_CURVE = [1.0, 0.7, 0.4, 0.15, 0.05]
+const GLOW_CURVE = [0.76, 0.52, 0.32, 0.18, 0.1, 0.06]
 
 /** Minimum ambient glow for all cubes. */
-const AMBIENT_GLOW = 0.05
+const AMBIENT_GLOW = 0.035
+const WAKE_FRAMES = 24
+const MAX_GLOW = 0.92
 
 export interface GlowState {
   /** -1 = scrolling left, 0 = idle, +1 = scrolling right */
@@ -46,24 +48,30 @@ export function computeGlow(
 ): number {
   const distance = cubeIdx - selectedIdx
   const absDist = Math.abs(distance)
-  const base = brightnessAt(absDist)
+  let glow = brightnessAt(absDist)
 
   // If idle (no recent scroll), use symmetric glow
   const framesSinceScroll = currentFrame - glowState.lastScrollFrame
-  if (glowState.scrollDirection === 0 || framesSinceScroll > 30) {
-    return base
+  if (glowState.scrollDirection !== 0 && framesSinceScroll <= WAKE_FRAMES) {
+    // Asymmetric wake: trailing side stays brighter, approach side falls off.
+    const isTrailing =
+      (glowState.scrollDirection > 0 && distance < 0) ||
+      (glowState.scrollDirection < 0 && distance > 0)
+
+    const wakeFalloff = Math.max(0.2, 1 - framesSinceScroll / WAKE_FRAMES)
+    if (isTrailing) {
+      glow *= 1 + 0.16 * wakeFalloff
+    } else {
+      glow *= Math.max(0.7, 1 - 0.3 * wakeFalloff)
+    }
   }
 
-  // Asymmetric wake: trailing side gets full curve, approach side is dimmer
-  const isTrailing =
-    (glowState.scrollDirection > 0 && distance < 0) ||
-    (glowState.scrollDirection < 0 && distance > 0)
-
-  if (isTrailing) {
-    return base
-  } else {
-    return Math.max(AMBIENT_GLOW, base * 0.5)
+  // Selected cube gets a gentle breathing pulse.
+  if (cubeIdx === selectedIdx) {
+    glow += 0.04 + Math.sin(currentFrame * 0.13) * 0.025
   }
+
+  return Math.max(AMBIENT_GLOW, Math.min(MAX_GLOW, glow))
 }
 
 /**
@@ -78,7 +86,7 @@ export function updateGlow(
 ): void {
   for (let i = 0; i < meshes.length; i++) {
     const mesh = meshes[i]
-    const material = mesh.material as MeshStandardMaterial
+    const material = mesh.material as MeshPhysicalMaterial
     const intensity = computeGlow(glowState, selectedIndex, i, currentFrame)
     material.emissiveIntensity = intensity
   }

@@ -31,10 +31,13 @@ export function createSun(): Mesh {
   const skyTop = vec3(0.051, 0.008, 0.129)    // #0D0221
   const skyBottom = vec3(0.1, 0.02, 0.2)       // slightly brighter purple
 
-  // Sun circle: centered in the lower-middle of the plane
-  const sunCenter = vec2(0.5, 0.35)
-  const sunRadius = float(0.22)
-  const dist = length(sub(screenUv, sunCenter))
+  // Sun circle: centered in the plane, aspect-corrected to appear circular.
+  // The plane is 60x20 (3:1), so we stretch UV.x by the aspect ratio.
+  const sunCenter = vec2(0.5, 0.50)
+  const sunRadius = float(0.45)
+  const sunDelta = sub(screenUv, sunCenter)
+  const aspectRatio = float(3.0) // plane width / plane height
+  const dist = length(vec2(sunDelta.x.mul(aspectRatio), sunDelta.y)).div(sunRadius)
 
   // Sun gradient: orange at bottom → magenta at top
   const sunBottom = vec3(1.0, 0.4, 0.0)        // #FF6600
@@ -43,8 +46,8 @@ export function createSun(): Mesh {
     .div(sunRadius.mul(2.0)).clamp(0, 1)
   const sunColor = mix(sunBottom, sunTop, sunGradientT)
 
-  // Soft edge circle mask
-  const sunMask = smoothstep(sunRadius, sunRadius.sub(float(0.01)), dist)
+  // Soft edge circular mask
+  const sunMask = smoothstep(float(1.0), float(0.96), dist)
 
   // Horizontal stripe cutouts in the lower half of the sun
   // stripeFreq controls number of stripes (lower = thicker, more visible at terminal res)
@@ -72,7 +75,7 @@ export function createSun(): Mesh {
   material.colorNode = withHorizon
 
   const mesh = new Mesh(geometry, material)
-  // Position behind the grid, above floor, facing camera (+Z)
+  // Position behind the grid, raised to sit in the upper viewport.
   mesh.position.set(0, 6, -28)
   return mesh
 }

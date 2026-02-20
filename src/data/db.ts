@@ -6,6 +6,8 @@
 import { Database } from "bun:sqlite"
 import type { RecordContent } from "./types"
 
+export type TurnSpeaker = "user" | "agent"
+
 export class Store {
   private db: Database
 
@@ -131,6 +133,125 @@ export function extractPreview(payload: string, maxLen: number = 80): string {
     return truncate(String(text), maxLen)
   } catch {
     return truncate(payload, maxLen)
+  }
+}
+
+/**
+ * Infer whether a turn payload belongs to the user or the agent.
+ * Returns null when the payload does not expose a recognizable role.
+ */
+export function extractTurnSpeaker(payload: string): TurnSpeaker | null {
+  if (!payload) return null
+
+  try {
+    const parsed = JSON.parse(payload)
+
+    const candidates: unknown[] = []
+    if (parsed && typeof parsed === "object") {
+      const obj = parsed as Record<string, unknown>
+      candidates.push(obj.role, obj.speaker)
+
+      if (obj.author && typeof obj.author === "object") {
+        const author = obj.author as Record<string, unknown>
+        candidates.push(author.role, author.type, author.kind)
+      }
+      if (obj.message && typeof obj.message === "object") {
+        const message = obj.message as Record<string, unknown>
+        candidates.push(message.role, message.speaker)
+      }
+    }
+
+    for (const value of candidates) {
+      const normalized = normalizeSpeaker(value)
+      if (normalized) return normalized
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+function normalizeSpeaker(value: unknown): TurnSpeaker | null {
+  if (typeof value !== "string") return null
+  const role = value.trim().toLowerCase()
+  if (!role) return null
+
+  if (role === "user" || role === "human") return "user"
+  if (
+    role === "assistant" ||
+    role === "agent" ||
+    role === "model" ||
+    role === "ai" ||
+    role === "system"
+  ) {
+    return "agent"
+  }
+  return null
+}
+
+/** Content block type as found in turn payloads. */
+export type ContentBlockType = "text" | "tool_use" | "tool_result" | "thinking"
+
+/**
+ * Parse a turn payload's content array and return the distinct block types present.
+ * Returns an empty array for non-turn payloads or parse failures.
+ */
+export function extractContentTypes(payload: string): ContentBlockType[] {
+  if (!payload) return []
+
+  try {
+    const parsed = JSON.parse(payload)
+    if (!parsed || typeof parsed !== "object") return []
+
+    const content = parsed.content
+    if (!Array.isArray(content)) return []
+
+    const types = new Set<ContentBlockType>()
+    const validTypes: ReadonlySet<string> = new Set(["text", "tool_use", "tool_result", "thinking"])
+    for (const block of content) {
+      if (block && typeof block.type === "string" && validTypes.has(block.type)) {
+        types.add(block.type as ContentBlockType)
+      }
+    }
+    return Array.from(types)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Extract the full untruncated text from a payload string.
+ * Like extractPreview but returns everything for scrollable display.
+ * Strips YAML frontmatter for leaf/bindle, concatenates text blocks for turns.
+ */
+export function extractFullText(payload: string): string {
+  if (!payload) return "(empty)"
+
+  try {
+    const parsed = JSON.parse(payload)
+    if (typeof parsed === "string") return parsed
+
+    // Leaf/bindle: extract summary text, strip YAML frontmatter
+    if (typeof parsed.summary === "string") {
+      return stripYamlFrontmatter(parsed.summary)
+    }
+
+    // Turn: content is either a string or an array of {type, text} blocks
+    if (parsed.content != null) {
+      if (typeof parsed.content === "string") return parsed.content
+      if (Array.isArray(parsed.content)) {
+        return parsed.content
+          .filter((b: { type: string }) => b.type === "text")
+          .map((b: { text: string }) => b.text)
+          .join("\n\n")
+      }
+    }
+
+    // Fallback
+    const text = parsed.text ?? parsed.message ?? JSON.stringify(parsed, null, 2)
+    return String(text)
+  } catch {
+    return payload
   }
 }
 

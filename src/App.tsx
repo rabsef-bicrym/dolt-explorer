@@ -1,9 +1,9 @@
 /**
  * Root React component composing the full dolt-explorer layout:
- * HUD (top, 8 rows) + 3D scene (middle, imperative) + StatusBar (bottom).
+ * 3D scene body (imperative) + floating overlay panels + StatusBar (bottom).
  *
  * The Three.js scene is managed imperatively via FrameBufferRenderable
- * and ThreeCliRenderer — React only handles the 2D overlay panels.
+ * and ThreeCliRenderer — React handles the overlay HUD and footer bar.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -13,12 +13,20 @@ import {
   RGBA,
   BloomEffect,
 } from "@opentui/core"
-import { ThreeCliRenderer } from "@opentui/core/3d"
+import { ThreeCliRenderer, SuperSampleType } from "@opentui/core/3d"
 import type { Mesh, Group } from "three"
 
 import type { ContextData, CubeData, RecordContent } from "./data/types"
 import { loadContext, buildCubeStream } from "./data/context"
-import { openStore, type Store } from "./data/db"
+import {
+  extractFullText,
+  extractTurnSpeaker,
+  extractContentTypes,
+  openStore,
+  type Store,
+  type TurnSpeaker,
+  type ContentBlockType,
+} from "./data/db"
 import { createScene, VOID_COLOR } from "./scene/setup"
 import { createGridFloor } from "./scene/grid"
 import { createSun } from "./scene/sun"
@@ -26,15 +34,17 @@ import { positionCubes, updateCarouselDepth } from "./scene/cubes"
 import { createGlowState, updateGlow, type GlowState } from "./scene/glow"
 import {
   createScrollState,
+  syncScrollToData,
   stepScroll,
   tickScroll,
   type ScrollState,
 } from "./scene/scroll"
-import { HUD } from "./ui/HUD"
+import { MetadataPanel } from "./ui/MetadataPanel"
+import { TranscriptPanel, type InputMode } from "./ui/TranscriptPanel"
 import { StatusBar } from "./ui/StatusBar"
 
-/** Height reserved for 2D UI: 8 HUD rows + 1 status bar row. */
-const UI_ROWS = 9
+/** Height reserved for 2D UI: footer status bar only. */
+const UI_ROWS = 1
 
 interface AppProps {
   contextPath: string
@@ -50,8 +60,15 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
   const [contextData, setContextData] = useState<ContextData | null>(null)
   const [cubes, setCubes] = useState<CubeData[]>([])
   const [selectedIndex, setSelectedIndex] = useState(0)
-  const [selectedRecord, setSelectedRecord] = useState<RecordContent | null>(null)
   const [refreshFlash, setRefreshFlash] = useState(false)
+
+  // --- Overlay panel state (populated by syncSelectedData) ---
+  const [selectedRecord, setSelectedRecord] = useState<RecordContent | null>(null)
+  const [speaker, setSpeaker] = useState<TurnSpeaker | null>(null)
+  const [contentTypes, setContentTypes] = useState<ContentBlockType[]>([])
+  const [transcriptText, setTranscriptText] = useState("")
+  const [transcriptScroll, setTranscriptScroll] = useState(0)
+  const [inputMode, setInputMode] = useState<InputMode>("cubes")
 
   // --- Refs for imperative 3D scene state (not React-managed) ---
   const sceneRef = useRef<{
@@ -65,7 +82,9 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
     store: Store | null
     cubes: CubeData[]
     bloom: BloomEffect
+    frameCallback: ((deltaMs: number) => Promise<void>) | null
   } | null>(null)
+  const refreshFlashTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // --- Load context data ---
   const loadData = useCallback(() => {
@@ -81,14 +100,89 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
     }
   }, [contextPath])
 
+  /** Populate overlay panel React state from the selected cube and its DB record. */
+  const syncSelectedData = useCallback(
+    (store: Store | null, stream: CubeData[], index: number) => {
+      const cube = stream[index] ?? null
+      if (!cube) {
+        setSelectedRecord(null)
+        setSpeaker(null)
+        setContentTypes([])
+        setTranscriptText("")
+        setTranscriptScroll(0)
+        return
+      }
+
+      let record: RecordContent | null = null
+      let spk: TurnSpeaker | null = null
+      let types: ContentBlockType[] = []
+      let fullText = `${cube.tokenCount.toLocaleString()} tokens`
+
+      if (store) {
+        record = store.queryRecord(cube.pointer) ?? null
+        if (record) {
+          fullText = extractFullText(record.payload)
+          if (cube.level === "turn") {
+            spk = extractTurnSpeaker(record.payload)
+            types = extractContentTypes(record.payload)
+          }
+        }
+      }
+
+      setSelectedRecord(record)
+      setSpeaker(spk)
+      setContentTypes(types)
+      setTranscriptText(fullText)
+      // Reset transcript scroll on cube change
+      setTranscriptScroll(0)
+    },
+    [],
+  )
+
+  /** Apply freshly loaded data to scene + React state while keeping selection valid. */
+  const applyStreamToScene = useCallback(
+    (state: NonNullable<typeof sceneRef.current>, stream: CubeData[]) => {
+      state.cubes = stream
+      state.meshes = positionCubes(state.cubeGroup, stream)
+      syncScrollToData(state.scroll, stream)
+      setSelectedIndex(state.scroll.selectedIndex)
+      syncSelectedData(state.store, stream, state.scroll.selectedIndex)
+    },
+    [syncSelectedData],
+  )
+
+  /** Show a short "refreshed" confirmation in the status bar. */
+  const flashRefresh = useCallback(() => {
+    if (refreshFlashTimeoutRef.current) {
+      clearTimeout(refreshFlashTimeoutRef.current)
+    }
+    setRefreshFlash(true)
+    refreshFlashTimeoutRef.current = setTimeout(() => {
+      setRefreshFlash(false)
+      refreshFlashTimeoutRef.current = null
+    }, 1500)
+  }, [])
+
+  /** Reload context and update the active scene, if mounted. */
+  const refreshData = useCallback((): boolean => {
+    const result = loadData()
+    if (!result) return false
+
+    const state = sceneRef.current
+    if (state) {
+      applyStreamToScene(state, result.stream)
+    }
+    return true
+  }, [loadData, applyStreamToScene])
+
   // --- Initialize 3D scene ---
   useEffect(() => {
     const data = loadData()
     if (!data) return
 
     const cliRenderer = renderer
-    const WIDTH = cliRenderer.terminalWidth
-    const HEIGHT = cliRenderer.terminalHeight
+    const width = Math.max(1, cliRenderer.terminalWidth)
+    const sceneHeight = Math.max(1, cliRenderer.terminalHeight - UI_ROWS)
 
     // Create the Three.js scene (directional lights, fog, background)
     const { scene, camera, cubeGroup } = createScene()
@@ -104,11 +198,11 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
     // Create FrameBufferRenderable for the 3D scene
     const framebuffer = new FrameBufferRenderable(cliRenderer, {
       id: "three-scene",
-      width: WIDTH,
-      height: HEIGHT - UI_ROWS,
+      width,
+      height: sceneHeight,
       position: "absolute",
       left: 0,
-      top: 8, // below the 8-row HUD
+      top: 0,
       zIndex: 0,
       respectAlpha: false,
     })
@@ -120,32 +214,26 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
     const g = ((bgColor >> 8) & 0xff) / 255
     const b = (bgColor & 0xff) / 255
     const engine = new ThreeCliRenderer(cliRenderer, {
-      width: WIDTH,
-      height: HEIGHT - UI_ROWS,
+      width,
+      height: sceneHeight,
       backgroundColor: RGBA.fromValues(r, g, b, 1),
+      superSample: SuperSampleType.GPU,
     })
     engine.setActiveCamera(camera)
 
     // Position cubes in the scene, shifted toward the viewer
     const meshes = positionCubes(cubeGroup, data.stream)
-    cubeGroup.position.z = 3
+    cubeGroup.position.z = 5
 
     // Open the SQLite store (may not exist)
     const store = openStore(dbPath)
 
     // Scroll and glow state
-    const scroll = createScrollState(data.stream.length)
+    const scroll = createScrollState(data.stream)
     const glow = createGlowState()
 
     // Post-processing bloom — threshold raised so only the brightest areas glow
-    const bloom = new BloomEffect(0.5, 1.0, 2)
-
-    // Query the initial selected record so HUD populates immediately
-    if (data.stream.length > 0 && store) {
-      const firstCube = data.stream[0]
-      const record = store.queryRecord(firstCube.pointer)
-      setSelectedRecord(record)
-    }
+    const bloom = new BloomEffect(0.72, 0.72, 1.2)
 
     // Store refs for frame callback and keyboard handler
     sceneRef.current = {
@@ -159,13 +247,19 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
       store,
       cubes: data.stream,
       bloom,
+      frameCallback: null,
     }
+    setSelectedIndex(scroll.selectedIndex)
+    syncSelectedData(store, data.stream, scroll.selectedIndex)
 
     // Initialize the WebGPU engine, then start the render loop
+    let disposed = false
     engine.init().then(() => {
-      cliRenderer.setFrameCallback(async (deltaMs) => {
+      if (disposed) return
+
+      const frameCallback = async (deltaMs: number) => {
         const state = sceneRef.current
-        if (!state) return
+        if (!state || disposed) return
 
         state.frame++
         const deltaTime = deltaMs / 1000
@@ -175,6 +269,7 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
 
         // Move the cube group to the scroll offset
         state.cubeGroup.position.x = state.scroll.currentOffset
+        state.cubeGroup.position.y = Math.sin(state.frame * 0.012) * 0.04
 
         // Update emissive glow on all cubes
         updateGlow(state.meshes, state.scroll.selectedIndex, state.glow, state.frame)
@@ -189,7 +284,12 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
 
         // Apply bloom post-processing
         state.bloom.apply(fb)
-      })
+      }
+
+      cliRenderer.setFrameCallback(frameCallback)
+      if (sceneRef.current) {
+        sceneRef.current.frameCallback = frameCallback
+      }
     }).catch((err) => {
       console.error("WebGPU init failed:", err)
     })
@@ -198,8 +298,10 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
     const onResize = (w: number, h: number) => {
       const state = sceneRef.current
       if (!state) return
-      state.framebuffer.frameBuffer.resize(w, h - UI_ROWS)
-      engine.setSize(w, h - UI_ROWS, true)
+      const sceneWidth = Math.max(1, w)
+      const nextSceneHeight = Math.max(1, h - UI_ROWS)
+      state.framebuffer.frameBuffer.resize(sceneWidth, nextSceneHeight)
+      engine.setSize(sceneWidth, nextSceneHeight, true)
       camera.aspect = engine.aspectRatio
       camera.updateProjectionMatrix()
     }
@@ -208,33 +310,34 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
     // Auto-refresh watcher
     let refreshInterval: ReturnType<typeof setInterval> | null = null
     if (watchEnabled) {
+      const safeRefreshMs =
+        Number.isFinite(refreshMs) && refreshMs > 0 ? Math.floor(refreshMs) : 5000
       refreshInterval = setInterval(() => {
-        const result = loadData()
-        if (result) {
-          const state = sceneRef.current
-          if (state) {
-            state.cubes = result.stream
-            state.meshes = positionCubes(state.cubeGroup, result.stream)
-            state.scroll.cubeCount = result.stream.length
-          }
-        }
-      }, refreshMs)
+        refreshData()
+      }, safeRefreshMs)
     }
 
     // Cleanup on unmount
     return () => {
+      disposed = true
       cliRenderer.off("resize", onResize)
-      cliRenderer.clearFrameCallbacks()
+      if (sceneRef.current?.frameCallback) {
+        cliRenderer.removeFrameCallback(sceneRef.current.frameCallback)
+      }
       if (refreshInterval) clearInterval(refreshInterval)
-      engine.destroy()
+      if (refreshFlashTimeoutRef.current) {
+        clearTimeout(refreshFlashTimeoutRef.current)
+        refreshFlashTimeoutRef.current = null
+      }
       cliRenderer.root.remove("three-scene")
       sceneRef.current?.store?.close()
+      engine.destroy()
       sceneRef.current = null
     }
-  }, [contextPath, dbPath, watchEnabled, refreshMs, loadData])
+  }, [contextPath, dbPath, watchEnabled, refreshMs, loadData, refreshData, renderer, syncSelectedData])
 
-  // --- Keyboard input (discrete stepping, no intent/release system) ---
-  useKeyboard((key: any) => {
+  // --- Keyboard input: cubes mode (left/right) and transcript mode (up/down) ---
+  useKeyboard((key) => {
     const state = sceneRef.current
     if (!state) return
 
@@ -243,51 +346,65 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
       return
     }
 
-    // Arrow keys: step one cube per keypress (terminal repeat handles hold)
-    if (key.name === "left" || key.name === "right") {
-      const dir = key.name === "left" ? -1 : 1
-      const changed = stepScroll(state.scroll, dir, state.cubes, state.glow, state.frame)
-      if (changed) {
-        setSelectedIndex(state.scroll.selectedIndex)
-        // Query DB for the selected cube's record
-        const cube = state.cubes[state.scroll.selectedIndex]
-        if (state.store && cube) {
-          setSelectedRecord(state.store.queryRecord(cube.pointer))
+    // Tab toggles input mode
+    if (key.name === "tab") {
+      setInputMode((prev) => (prev === "cubes" ? "transcript" : "cubes"))
+      return
+    }
+
+    if (inputMode === "cubes") {
+      // Arrow keys: step one cube per keypress (terminal repeat handles hold)
+      if (key.name === "left" || key.name === "right") {
+        const dir = key.name === "left" ? -1 : 1
+        const changed = stepScroll(state.scroll, dir, state.cubes, state.glow, state.frame)
+        if (changed) {
+          setSelectedIndex(state.scroll.selectedIndex)
+          syncSelectedData(state.store, state.cubes, state.scroll.selectedIndex)
         }
+      }
+    } else {
+      // Transcript mode: up/down scrolls the transcript panel
+      if (key.name === "up") {
+        setTranscriptScroll((prev) => Math.max(0, prev - 1))
+      }
+      if (key.name === "down") {
+        setTranscriptScroll((prev) => prev + 1)
       }
     }
 
-    // Refresh context data
+    // Refresh context data (available in both modes)
     if (key.name === "r") {
-      const result = loadData()
-      if (result) {
-        state.cubes = result.stream
-        state.meshes = positionCubes(state.cubeGroup, result.stream)
-        state.scroll.cubeCount = result.stream.length
-      }
-      // Flash refresh indicator
-      setRefreshFlash(true)
-      setTimeout(() => setRefreshFlash(false), 1500)
+      refreshData()
+      flashRefresh()
     }
   })
 
-  // --- Derived state for HUD ---
+  // Terminal height for transcript panel sizing
+  const termHeight = renderer.terminalHeight
+
+  // Currently selected cube for overlay panels
   const selectedCube = cubes[selectedIndex] ?? null
 
   return (
     <box style={{ flexDirection: "column", width: "100%", height: "100%", zIndex: 10 }}>
-      {/* HUD: top 8 rows */}
-      <box style={{ zIndex: 20, backgroundColor: "#0D0221" }}>
-        <HUD
-          selected={selectedCube}
-          record={selectedRecord}
-          width={renderer.terminalWidth}
-        />
-      </box>
-
-      {/* 3D scene occupies middle via FrameBufferRenderable (imperative, not React) */}
-      {/* Spacer to push status bar to bottom */}
+      {/* 3D scene occupies the body via FrameBufferRenderable (imperative, not React). */}
       <box style={{ flexGrow: 1 }} />
+
+      {/* Floating overlay: metadata panel (left) */}
+      <MetadataPanel
+        selected={selectedCube}
+        record={selectedRecord}
+        speaker={speaker}
+        contentTypes={contentTypes}
+      />
+
+      {/* Floating overlay: transcript panel (right) */}
+      <TranscriptPanel
+        text={transcriptText}
+        scrollOffset={transcriptScroll}
+        termHeight={termHeight}
+        inputMode={inputMode}
+      />
 
       {/* Status bar: bottom row */}
       <box style={{ zIndex: 20, backgroundColor: "#0D0221" }}>
@@ -298,6 +415,7 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
           selectedIndex={selectedIndex}
           cubeCount={cubes.length}
           refreshFlash={refreshFlash}
+          inputMode={inputMode}
         />
       </box>
     </box>

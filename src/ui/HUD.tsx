@@ -1,12 +1,12 @@
 /**
  * HUD overlay: three neon-bordered panels at the top of the screen.
- * ID (left, 3 rows) | DATE (center, 3 rows) | TRANSCRIPT (right, 8 rows)
- * The row container is 8 rows tall; ID and DATE are compact at the top.
+ * ID (left, 3 rows) | DATE (left, 3 rows) | TURN PILL (left, 2 rows) | TRANSCRIPT (right, 8 rows)
+ * The USER/AGENT pill is separate and appears under DATE only for turns.
  */
 
 import type { CubeData, RecordContent } from "../data/types"
 import { pointerPreview, formatDate } from "../data/context"
-import { extractPreview } from "../data/db"
+import { extractPreview, extractTurnSpeaker } from "../data/db"
 
 interface HUDProps {
   selected: CubeData | null
@@ -18,8 +18,13 @@ interface HUDProps {
 const ID_BORDER = "#CC00CC"
 const DATE_BORDER = "#00CCFF"
 const TRANSCRIPT_BORDER = "#FF1493"
-const LABEL_COLOR = "#666666"
 const VALUE_COLOR = "#FFFFFF"
+const USER_PILL_BG = "#062533"
+const USER_PILL_FG = "#86E8FF"
+const USER_PILL_BORDER = "#00CCFF"
+const AGENT_PILL_BG = "#2A0620"
+const AGENT_PILL_FG = "#FFA4DD"
+const AGENT_PILL_BORDER = "#FF1493"
 
 export function HUD({ selected, record, width }: HUDProps) {
   // Panel widths: ID=12%, DATE=18%, TRANSCRIPT=remaining
@@ -31,6 +36,9 @@ export function HUD({ selected, record, width }: HUDProps) {
   const levelTag = selected ? `[${selected.level}]` : ""
   const dateValue = selected ? formatDate(selected.eventTime) : "---"
   const tokenStr = selected ? `${selected.tokenCount.toLocaleString()} tok` : ""
+  const turnSpeaker =
+    selected?.level === "turn" && record ? extractTurnSpeaker(record.payload) : null
+  const turnPillLabel = turnSpeaker === "user" ? "USER TURN" : turnSpeaker === "agent" ? "AGENT TURN" : null
 
   // Give transcript enough chars for ~5 wrapped lines
   const previewLen = (transcriptWidth - 4) * 5
@@ -73,6 +81,36 @@ export function HUD({ selected, record, width }: HUDProps) {
           }}
         >
           <text content={dateValue} style={{ fg: VALUE_COLOR }} />
+        </box>
+
+        {/* TURN pill strip: separate from DATE; only populated for turn cubes */}
+        <box
+          style={{
+            width: idWidth + dateWidth,
+            height: 2,
+            justifyContent: "center",
+            alignItems: "center",
+          }}
+        >
+          {turnPillLabel ? (
+            <box
+              style={{
+                border: true,
+                borderStyle: "rounded",
+                borderColor: turnSpeaker === "user" ? USER_PILL_BORDER : AGENT_PILL_BORDER,
+                backgroundColor: turnSpeaker === "user" ? USER_PILL_BG : AGENT_PILL_BG,
+              }}
+            >
+              <text
+                content={` ${turnPillLabel} `}
+                style={{
+                  fg: turnSpeaker === "user" ? USER_PILL_FG : AGENT_PILL_FG,
+                }}
+              />
+            </box>
+          ) : (
+            <text content="" style={{ fg: VALUE_COLOR }} />
+          )}
         </box>
       </box>
 

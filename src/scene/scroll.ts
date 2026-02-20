@@ -20,16 +20,30 @@ export interface ScrollState {
   targetOffset: number
   /** Current X offset (smoothly interpolated). */
   currentOffset: number
-  /** Total number of cubes. */
-  cubeCount: number
 }
 
-export function createScrollState(cubeCount: number): ScrollState {
+/** Clamp selection index into valid cube range. */
+export function clampSelectionIndex(index: number, cubeCount: number): number {
+  if (cubeCount <= 0) return 0
+  if (index < 0) return 0
+  if (index >= cubeCount) return cubeCount - 1
+  return index
+}
+
+/** Compute the offset needed to place the selected cube under the cursor. */
+function selectionOffset(cubes: CubeData[], selectedIndex: number): number {
+  if (cubes.length === 0) return 0
+  return -cubeXPosition(cubes, selectedIndex)
+}
+
+export function createScrollState(cubes: CubeData[]): ScrollState {
+  const selectedIndex = clampSelectionIndex(0, cubes.length)
+  const offset = selectionOffset(cubes, selectedIndex)
+
   return {
-    selectedIndex: 0,
-    targetOffset: 0,
-    currentOffset: 0,
-    cubeCount,
+    selectedIndex,
+    targetOffset: offset,
+    currentOffset: offset,
   }
 }
 
@@ -47,19 +61,36 @@ export function stepScroll(
   glowState: GlowState,
   currentFrame: number,
 ): boolean {
+  if (cubes.length === 0) {
+    return false
+  }
+
   const nextIdx = scroll.selectedIndex + direction
-  if (nextIdx < 0 || nextIdx >= scroll.cubeCount || cubes.length === 0) {
+  if (nextIdx < 0 || nextIdx >= cubes.length) {
     return false
   }
 
   scroll.selectedIndex = nextIdx
-  scroll.targetOffset = -cubeXPosition(cubes, nextIdx)
+  scroll.targetOffset = selectionOffset(cubes, nextIdx)
 
   // Update glow wake direction
   glowState.scrollDirection = direction
   glowState.lastScrollFrame = currentFrame
 
   return true
+}
+
+/**
+ * Keep selection/offset valid after data refresh or initialization changes.
+ * Returns true when selectedIndex changed.
+ */
+export function syncScrollToData(scroll: ScrollState, cubes: CubeData[]): boolean {
+  const prevIndex = scroll.selectedIndex
+  scroll.selectedIndex = clampSelectionIndex(scroll.selectedIndex, cubes.length)
+  const offset = selectionOffset(cubes, scroll.selectedIndex)
+  scroll.targetOffset = offset
+  scroll.currentOffset = offset
+  return scroll.selectedIndex !== prevIndex
 }
 
 /**
