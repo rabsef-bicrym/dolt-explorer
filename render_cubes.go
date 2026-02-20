@@ -65,9 +65,8 @@ func renderCube(cb CubeBlock, color lipgloss.Color) string {
 }
 
 // renderCubeStrip lays out all visible cubes in a bottom-aligned horizontal strip.
-func renderCubeStrip(scroll *ScrollState, termWidth int, frame int) string {
+func renderCubeStrip(scroll *ScrollState, glow *GlowState, termWidth int, currentFrame int) string {
 	_ = termWidth
-	_ = frame
 
 	if scroll == nil {
 		return ""
@@ -81,8 +80,12 @@ func renderCubeStrip(scroll *ScrollState, termWidth int, frame int) string {
 	columns := make([][]string, len(visible))
 	maxHeight := 0
 
+	selectedIdx := scroll.SelectedIndex()
+
 	for i, block := range visible {
-		rendered := renderCube(block, trancheBaseColor(block.Tranche))
+		brightness := ComputeGlow(glow, selectedIdx, block.Index, currentFrame)
+		color := InterpolateColor(trancheBaseColor(block.Tranche), brightness)
+		rendered := renderCube(block, color)
 		lines := strings.Split(rendered, "\n")
 		columns[i] = lines
 
