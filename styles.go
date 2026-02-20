@@ -21,7 +21,7 @@ var (
 	colorLightBlue = lipgloss.Color("#4FC3F7")
 
 	// Neon accents
-	colorCyan     = lipgloss.Color("#00FFFF")
+	colorCyan      = lipgloss.Color("#00FFFF")
 	colorNeonGreen = lipgloss.Color("#76FF03")
 
 	// Backgrounds
@@ -29,11 +29,12 @@ var (
 	colorDarkerBg = lipgloss.Color("#1A0533")
 
 	// Utility
-	colorDimText  = lipgloss.Color("#5C4D7D")
-	colorDimmer   = lipgloss.Color("#3A2855")
+	colorDimText   = lipgloss.Color("#5C4D7D")
+	colorDimmer    = lipgloss.Color("#3A2855")
 	colorMutedPink = lipgloss.Color("#7D3C6F")
-	colorWhite    = lipgloss.Color("#FFFFFF")
-	colorGold     = lipgloss.Color("#FFD700")
+	colorWhite     = lipgloss.Color("#FFFFFF")
+	colorGold      = lipgloss.Color("#FFD700")
+	colorGridLine  = lipgloss.Color("#2A0044")
 
 	// Title animation — cycles through these colors per character
 	titleColors = []lipgloss.Color{
@@ -48,12 +49,12 @@ var (
 	turnFill   = lipgloss.Color("#8B0A50")
 
 	// Block border colors (bright variants)
-	bindleBorder    = colorDeepPurple
-	bindleBorderHi  = colorMidPurple
-	leafBorder      = colorElecBlue
-	leafBorderHi    = colorCyan
-	turnBorder      = colorHotPink
-	turnBorderHi    = colorPink
+	bindleBorder   = colorDeepPurple
+	bindleBorderHi = colorMidPurple
+	leafBorder     = colorElecBlue
+	leafBorderHi   = colorCyan
+	turnBorder     = colorHotPink
+	turnBorderHi   = colorPink
 
 	// Selected block pulse colors
 	selectedBorderA = colorCyan
