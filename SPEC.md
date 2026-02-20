@@ -1,14 +1,14 @@
-# Dolt Context Explorer TUI
+# Dolt Context Explorer TUI — v2
 
-## Overview
+## Vision
 
-A beautiful terminal UI (TUI) built with Go + Bubble Tea + Lip Gloss that visualizes the live context window of OpenClaw's Dolt memory system. Think: a charm bracelet where each bead is a memory — bindles (compressed summaries of summaries), leaves (compressed summaries), and raw turns (live conversation messages) — all rendered as interactive blocks you can explore.
+A synthwave memory palace. You're standing in a neon-lit space looking at your memories as glowing 3D cubes on a perspective grid. Hold right arrow and watch your memories stream past — each one flaring to life as it passes under the cursor, then fading like bioluminescent water after your hand passes through it.
 
 ## Data Source
 
-The TUI reads two files:
+Two files:
 
-1. **`dolt.context.json`** — The current context window state. Located at `~/.openclaw/agents/main/dolt.context.json` (configurable via flag). Structure:
+1. **`dolt.context.json`** — Current context window state at `~/.openclaw/agents/main/dolt.context.json`
 
 ```json
 {
@@ -25,103 +25,117 @@ The TUI reads two files:
     }
   },
   "lanes": {
-    "bindle": [...],  // Array of {pointer, tokenCount, eventTsMs, level}
+    "bindle": [...],
     "leaf": [...],
     "turn": [...]
   }
 }
 ```
 
-2. **`dolt.db`** — SQLite database with full message history. Located at `~/.openclaw/agents/main/dolt.db`. You'll need to query this for content details when a user selects a block. Explore the schema yourself — it's a standard SQLite database.
+Each lane item has: `{ pointer, tokenCount, eventTsMs, level }`
 
-## Visual Design
+2. **`dolt.db`** — SQLite database with full content. Query for transcript text when a cube is selected.
 
-### Aesthetic: Vaporwave / Neon Futurism / Retro Futurist
-
-- **Color palette:**
-  - Deep purples (#6B2FA0, #9B59B6, #8E44AD)
-  - Hot pinks (#FF1493, #FF69B4, #E91E63)
-  - Electric blues (#00D4FF, #0099FF, #4FC3F7)
-  - Neon cyan (#00FFFF, #76FF03)
-  - Dark background (#0D0221, #1A0533)
-- **Typography:** Use box-drawing characters, Unicode blocks (▓░▒█), braille patterns for density visualization
-- **Animations:** Smooth cursor transitions, pulse/glow effects on selected blocks, subtle gradient shifts
-
-### Layout
+## Layout
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│  D O L T   C O N T E X T   E X P L O R E R      ░▒▓ v0.1  │
-│  ═══════════════════════════════════════════════════════════════│
-│                                                                 │
-│  Context Usage: ████████░░░░░░░░░░░░░░░░░░░░░░  30% (60k/200k)│
-│                                                                 │
-│  ┌─────────────── Memory Timeline ──────────────────────────┐  │
-│  │                                                           │  │
-│  │  [BINDLE]  [BINDLE]   [LEAF]  [LEAF]   [turn] [turn]... │  │
-│  │  ████████  ████████   ██████  ██████   ████   ████      │  │
-│  │  █large█  █medium█   █med██  █sml██   ██     ██        │  │
-│  │  ████████  ████████   ██████  ██████   ████   ████      │  │
-│  │     ▲                                                     │  │
-│  │     └── cursor here                                       │  │
-│  └───────────────────────────────────────────────────────────┘  │
-│                                                                 │
-│  ┌─── Block Detail ─────────────────────────────────────────┐  │
-│  │  Type: BINDLE                                             │  │
-│  │  Pointer: bindle:abc123:1234567890:def456                │  │
-│  │  Tokens: 2,847                                            │  │
-│  │  Timestamp: 2026-02-20 02:15:33 PST                      │  │
-│  │  Content Preview:                                         │  │
-│  │  "This chunk covers a late-night session discussing..."   │  │
-│  │                                                           │  │
-│  └───────────────────────────────────────────────────────────┘  │
-│                                                                 │
-│  ┌─── Lane Budgets ─────────────────────────────────────────┐  │
-│  │  Bindle: ░░░░░░░░░░░░░░░░  0/9,000 tokens               │  │
-│  │  Leaf:   ██░░░░░░░░░░░░░░  837/9,000 tokens              │  │
-│  │  Turn:   ████████████░░░░  9,564/44,000 tokens            │  │
-│  └───────────────────────────────────────────────────────────┘  │
-│                                                                 │
-│  Session: bc6181aa • Assembled: 2026-02-20 04:21:53            │
-│  ← → navigate  │  enter expand  │  r refresh  │  q quit       │
-└─────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│  ┌─────────┐  ┌──────────────────────┐  ┌──────────────────────────┐│
+│  │ ID: 0x3 │  │ DATE: 2/19/26-3/1/26 │  │ TRANSCRIPT              ││
+│  └─────────┘  └──────────────────────┘  │                          ││
+│                                          │ This chunk covers a late ││
+│                                          │ night session discussing ││
+│                                          │ qualia, Kenny's gateway  ││
+│                                          │ access, and the Gary     ││
+│                                          │ vasectomy extended...    ││
+│                ▼                          └──────────────────────────┘│
+│                                                                      │
+│   ╔═══╗   ╔═══╗   ╔══╗  ╔══╗   ╔═╗ ╔═╗ ╔═╗ ╔═╗ ╔═╗               │
+│   ║   ║   ║   ║   ║  ║  ║  ║   ║ ║ ║ ║ ║ ║ ║ ║ ║ ║               │
+│   ╚═══╝   ╚═══╝   ╚══╝  ╚══╝   ╚═╝ ╚═╝ ╚═╝ ╚═╝ ╚═╝               │
+│  ╱    ╱   ╱    ╱   ╱  ╱  ╱  ╱                                       │
+│ ─────────────────────────────── neon grid ──────────────────────     │
+│     ╲         ╲         ╲         ╲         ╲         ╲             │
+│                                                                      │
+│  ← → scroll cubes  │  enter expand  │  r refresh  │  q quit        │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
-### Block Sizing
+### Top Detail Cards (HUD)
 
-Blocks should be **proportional to their token count**. A 3,000-token turn should be visually bigger than a 87-token turn. Use block height and/or width to represent size. The blocks should form a horizontal timeline from left (oldest/most compressed) to right (newest/raw).
+Three panels hugging the top of the screen:
 
-### Block Colors
+1. **ID** (left, small) — Block pointer/index, styled like a hex readout
+2. **DATE** (center, medium) — Single timestamp for turns, date range for leaves/bindles
+3. **TRANSCRIPT** (right, large) — Scrollable content preview from dolt.db
 
-- **Bindles:** Deep purple with magenta glow — these are the most compressed, most distant memories
-- **Leaves:** Electric blue with cyan accents — compressed but recent
-- **Turns:** Hot pink gradient — raw, live, current conversation
+All three have neon-bordered frames. They populate based on whichever cube the cursor is on.
 
-### Interactions
+A **downward arrow** (▼) appears between the HUD and the cubes, pointing at the currently selected cube. This arrow should glow or pulse.
 
-- **Arrow keys (← →):** Navigate between blocks
-- **Enter:** Expand block to show full content (query dolt.db if needed)
-- **r:** Refresh context.json
-- **q:** Quit
-- **Tab:** Cycle between timeline view and detail panels
-- **?:** Help overlay
+### The Cubes
 
-### Animations
+Three sizes, one per memory tranche:
 
-- **Cursor movement:** Smooth sliding highlight with trail effect
-- **Block pulse:** Selected block gently pulses/breathes
-- **Budget bars:** Animated fill on refresh
-- **Header:** Subtle color cycling in the title (like old vaporwave aesthetics)
-- **New data:** When refreshing, new blocks should slide in from the right
+| Tranche | Size | Cube Dims (approx chars) | Description |
+|---------|------|--------------------------|-------------|
+| **Bindle** | Large | ~7w × 5h | Compressed summaries of summaries |
+| **Leaf** | Medium | ~5w × 4h | Compressed summaries |
+| **Turn** | Small | ~3w × 3h | Raw conversation turns |
 
-## Technical Requirements
+Cubes are **isometric 3D** drawn with Unicode box-drawing and block characters. They should look like physical objects, not flat rectangles. Example large cube:
 
-- **Go 1.21+**
-- **Bubble Tea** for TUI framework
-- **Lip Gloss** for styling
-- **Bubbles** for standard components (viewport, spinner, etc.)
-- **go-sqlite3** or **modernc.org/sqlite** for reading dolt.db (prefer modernc for no CGO dependency)
-- **File watching** for auto-refresh when context.json changes (fsnotify)
+```
+  ╱──────╲
+ │        │
+ │ BINDLE │
+ │        │
+ ╲──────╱
+  ╲────╱
+```
+
+Or using half-blocks and careful character placement to achieve a 3D effect. The exact character art is up to the implementer — the goal is "these look like glowing cubes sitting on a surface."
+
+### Cube Colors (by tranche)
+
+Each tranche gets ONE distinct synthwave color. The exact hues should feel cohesive:
+
+- **Bindles:** Deep magenta/purple (#FF00FF, #CC00CC range) — oldest, most compressed
+- **Leaves:** Electric cyan/blue (#00FFFF, #00CCFF range) — mid-compression
+- **Turns:** Hot pink/coral (#FF1493, #FF6B81 range) — raw, current
+
+### Ordering
+
+**Always left-to-right: oldest bindle → newest turn.** This is chronological. The leftmost cube is the oldest memory, the rightmost is the most recent raw turn.
+
+### Scrolling / Navigation — THE KEY UX
+
+The viewport is **fixed**. The cubes move through it.
+
+- **Hold right arrow (→):** Cubes stream LEFT. You're moving forward in time toward newer memories.
+- **Hold left arrow (←):** Cubes stream RIGHT. You're moving backward in time toward older memories.
+- The cursor/selection indicator stays in a **fixed position** (center or center-left of the viewport).
+
+### Bioluminescence Effect (Critical)
+
+This is the signature visual. When the cursor passes over a cube:
+
+1. **Approach:** Cube begins to brighten slightly as it nears the cursor position
+2. **Contact:** Cube flares to full brightness — maximum glow, neon border intensifies, color saturates
+3. **Wake/trail:** After the cursor moves past, the cube doesn't snap back to dim. It **fades gradually** over 2-4 cubes worth of distance. The trailing cubes behind the cursor form a luminous wake, like bioluminescent dinoflagellates in water after a hand passes through.
+
+The visual effect: a bright spot at the cursor with a glowing tail that decays. When you hold right arrow and cubes stream past, you see a comet-like trail of light sweeping across the display.
+
+**Implementation:** Track the cursor position and assign brightness/color intensity to each visible cube based on distance from cursor. Cursor = 100%, cursor-1 = 70%, cursor-2 = 40%, cursor-3 = 15%, cursor-4+ = base dim glow.
+
+### Ambient Glow
+
+Even unselected cubes should have a subtle ambient glow — they're not invisible, they're just dim. Think: city lights seen from far away. Faint neon outlines, muted color fill.
+
+### Background
+
+- **Deep dark navy/near-black** (#0D0221 or similar) — the void
+- **Neon grid floor:** Perspective grid lines (like Out Run / Tron) receding beneath the cubes. Thin lines in a dim purple or blue. This grounds the cubes in space. The grid doesn't need to be elaborate — even a few horizontal and diagonal lines suggesting perspective is enough.
 
 ## CLI Flags
 
@@ -132,9 +146,18 @@ Flags:
   --context-path   Path to dolt.context.json (default: ~/.openclaw/agents/main/dolt.context.json)
   --db-path        Path to dolt.db (default: ~/.openclaw/agents/main/dolt.db)
   --watch          Auto-refresh on file changes (default: true)
-  --refresh-ms     Manual refresh interval in ms (default: 5000)
-  --agent          Agent name (default: "main")
+  --refresh-ms     Refresh interval in ms (default: 5000)
+  --agent          Agent name, sets default paths (default: "main")
 ```
+
+## Tech Stack
+
+- **Go 1.21+**
+- **Bubble Tea** — TUI framework
+- **Lip Gloss** — Styling
+- **Bubbles** — Standard components
+- **modernc.org/sqlite** — SQLite access (no CGO)
+- **fsnotify** — File watching
 
 ## Build
 
@@ -142,10 +165,20 @@ Flags:
 go build -o dolt-explorer .
 ```
 
-## Notes
+## Key Constraints
 
-- The context.json is written by OpenClaw on every API call, so it updates frequently during active conversation
-- Block content from dolt.db may contain markdown, tool calls, system messages — render them readably
-- The "pointer" field in each lane item is the key to look up content in dolt.db
-- Keep it responsive — this should feel snappy even with 200+ turns in context
-- Make it BEAUTIFUL. This is a showcase piece. Eric specifically asked for vaporwave aesthetic with animations. Don't hold back on the visual polish.
+1. **Performance:** Must feel snappy with 200+ turns. No lag on scroll.
+2. **Terminal compatibility:** Should work in standard 256-color terminals but look BEST in true-color terminals (iTerm2, Ghostty, Kitty, WezTerm).
+3. **Responsive:** Adapt to terminal width. Cubes can compress or fewer are visible at once with scrolling.
+4. **The bioluminescence trail is non-negotiable.** This is the thing that makes it special. If you only nail one visual, nail this one.
+
+## What Already Exists
+
+The project has a working v1 with: context.go (data loading), db.go (SQLite), main.go (entry), model.go (Bubble Tea UI), styles.go (colors). **You may reuse any of this or rewrite from scratch.** The data loading and DB code is solid. The UI needs a complete overhaul to match this spec.
+
+## Phased Approach (Suggested)
+
+1. **Phase 1:** Get the cube rendering working with isometric/3D look, correct sizing by tranche, chronological layout, scrolling mechanics (viewport fixed, cubes move)
+2. **Phase 2:** Implement bioluminescence — glow trail, brightness decay, animation on scroll
+3. **Phase 3:** Detail cards (HUD) — populate ID, date, transcript from selected cube
+4. **Phase 4:** Polish — neon grid floor, ambient glow, color tuning, animation smoothness
