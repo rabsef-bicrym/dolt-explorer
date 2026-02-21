@@ -82,6 +82,7 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
     store: Store | null
     cubes: CubeData[]
     bloom: BloomEffect
+    timeUniform: { value: number }
     frameCallback: ((deltaMs: number) => Promise<void>) | null
   } | null>(null)
   const refreshFlashTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -191,9 +192,9 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
     const grid = createGridFloor()
     scene.add(grid)
 
-    // Add the synthwave sun backdrop
-    const sun = createSun()
-    scene.add(sun)
+    // Add the time-aware sun/moon backdrop
+    const { mesh: sunMesh, timeUniform } = createSun()
+    scene.add(sunMesh)
 
     // Create FrameBufferRenderable for the 3D scene
     const framebuffer = new FrameBufferRenderable(cliRenderer, {
@@ -247,6 +248,7 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
       store,
       cubes: data.stream,
       bloom,
+      timeUniform,
       frameCallback: null,
     }
     setSelectedIndex(scroll.selectedIndex)
@@ -263,6 +265,11 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
 
         state.frame++
         const deltaTime = deltaMs / 1000
+
+        // Update time-of-day for sun/moon shader (smooth float hours)
+        const now = new Date()
+        state.timeUniform.value =
+          now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600
 
         // Lerp scroll animation (keyboard handler does the discrete stepping)
         tickScroll(state.scroll)
