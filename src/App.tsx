@@ -86,6 +86,7 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
     frameCallback: ((deltaMs: number) => Promise<void>) | null
   } | null>(null)
   const refreshFlashTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastSelectedPointerRef = useRef("")
 
   // --- Load context data ---
   const loadData = useCallback(() => {
@@ -105,12 +106,16 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
   const syncSelectedData = useCallback(
     (store: Store | null, stream: CubeData[], index: number) => {
       const cube = stream[index] ?? null
+      const pointer = cube?.pointer ?? ""
+      const cubeChanged = pointer !== lastSelectedPointerRef.current
+      lastSelectedPointerRef.current = pointer
+
       if (!cube) {
         setSelectedRecord(null)
         setSpeaker(null)
         setContentTypes([])
         setTranscriptText("")
-        setTranscriptScroll(0)
+        if (cubeChanged) setTranscriptScroll(0)
         return
       }
 
@@ -134,8 +139,8 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
       setSpeaker(spk)
       setContentTypes(types)
       setTranscriptText(fullText)
-      // Reset transcript scroll on cube change
-      setTranscriptScroll(0)
+      // Only reset scroll when the selected cube actually changes
+      if (cubeChanged) setTranscriptScroll(0)
     },
     [],
   )
@@ -266,10 +271,8 @@ export function App({ contextPath, dbPath, watchEnabled, refreshMs }: AppProps) 
         state.frame++
         const deltaTime = deltaMs / 1000
 
-        // Update time-of-day for sun/moon shader (smooth float hours)
-        const now = new Date()
-        state.timeUniform.value =
-          now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600
+        // TEMP: fast test cycle — 24h in ~48 seconds (revert to real clock after)
+        state.timeUniform.value = ((Date.now() / 1000) * 0.5) % 24
 
         // Lerp scroll animation (keyboard handler does the discrete stepping)
         tickScroll(state.scroll)

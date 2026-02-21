@@ -71,14 +71,14 @@ export function createSun(): { mesh: Mesh; timeUniform: { value: number } } {
   const top2 = mix(top1, noonTopC, smoothstep(float(8), float(10), t))
   const top3 = mix(top2, dawnTopC, smoothstep(float(15), float(17), t))
   const top4 = mix(top3, sunsetTopC, smoothstep(float(18), float(20), t))
-  const topColor = mix(top4, moonTopC, smoothstep(float(21), float(23), t))
+  const topColor = mix(top4, moonTopC, smoothstep(float(20), float(22), t))
 
   // Bottom color chain: same time bands, warmer tones
   const bot1 = mix(moonBotC, dawnBotC, smoothstep(float(4), float(6), t))
   const bot2 = mix(bot1, noonBotC, smoothstep(float(8), float(10), t))
   const bot3 = mix(bot2, dawnBotC, smoothstep(float(15), float(17), t))
   const bot4 = mix(bot3, sunsetBotC, smoothstep(float(18), float(20), t))
-  const bottomColor = mix(bot4, moonBotC, smoothstep(float(21), float(23), t))
+  const bottomColor = mix(bot4, moonBotC, smoothstep(float(20), float(22), t))
 
   // ── Main disc: aspect-corrected circle with gradient fill ──
   const sunDelta = sub(screenUv, sunCenter)
